@@ -8,6 +8,7 @@ class UBehaviorTree;
 class UTextRenderComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
+class UNiagaraSystem;
 
 UCLASS()
 class FIRSTGAME_API AEnemyCharacter : public ACharacter
@@ -51,32 +52,57 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI")
 	bool bShowStateText = true;
 
-	/** Optional override applied to every mesh material slot. If empty, MID is created from each slot's current material. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI")
+	bool bShowHealthText = true;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ghost|Material")
 	TObjectPtr<UMaterialInterface> GhostMaterial;
 
-	/** How fast the ghost warms when entering torch light (lower = longer fade-in). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ghost|Material", meta = (ClampMin = "0.1"))
 	float LightExposureWarmSpeed = 1.8f;
 
-	/** How fast it cools back to blue after the torch is off / you leave (lower = longer fade-out). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ghost|Material", meta = (ClampMin = "0.1"))
 	float LightExposureCoolSpeed = 0.9f;
 
-	/**
-	 * 0 = calm in the dark, 1 = fully inside torch light.
-	 * M_Ghost should use this to warm the color and raise transparency (ghost thins in firelight).
-	 * Stage 5 will add HurtAmount / DissolveAmount on the same MID.
-	 */
 	UPROPERTY(BlueprintReadOnly, Category = "Ghost|Material")
 	float LightExposure = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Ghost|Material")
+	float HurtAmount = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Ghost|Material")
+	float DissolveAmount = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ghost|Exile", meta = (ClampMin = "1.0"))
+	float MaxHealth = 100.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Ghost|Exile")
+	float Health = 100.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ghost|Exile", meta = (ClampMin = "50.0"))
+	float ExileDamageRadius = 400.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ghost|Exile", meta = (ClampMin = "0.0"))
+	float TorchDamagePerSecond = 35.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ghost|Exile", meta = (ClampMin = "0.1"))
+	float DissolveDuration = 1.6f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ghost|Exile")
+	TObjectPtr<UNiagaraSystem> ExileBurstEffect;
 
 	void SetStateText(const FString& Text);
 
 protected:
-	/** Weak refs — avoid destructor crash when MIDs are already torn down with the mesh. */
 	TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> GhostMIDs;
 
+	bool bIsDissolving = false;
+	float DissolveElapsed = 0.0f;
+	FString CachedStateLabel;
+
 	void UpdateGhostLightExposure(float DeltaTime);
+	void UpdateExileFromTorch(float DeltaTime);
+	void StartDissolve();
 	void ApplyGhostMaterialParams() const;
+	void RefreshOverheadText();
 };
