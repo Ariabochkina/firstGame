@@ -58,30 +58,23 @@ void UBTService_UpdateSuspicion::TickNode(UBehaviorTreeComponent& OwnerComp, uin
 	{
 		ClearCombatKeys();
 
+		FVector EscapeLocation;
 		const FVector CurrentMove = BlackboardComp->GetValueAsVector(AIBlackboard::MoveLocation);
 		const bool bHasValidEscape = !CurrentMove.IsNearlyZero()
 			&& !ACampfire::IsLocationInAnySafeLight(World, CurrentMove, ACampfire::AIAvoidMargin);
 
 		if (bHasValidEscape)
 		{
-			if (Controller->GetMoveStatus() != EPathFollowingStatus::Type::Moving)
-			{
-				Controller->MoveToLocation(CurrentMove, 80.0f);
-			}
+			EscapeLocation = CurrentMove;
 		}
-		else
+		else if (!ACampfire::FindEscapeFromSafeLight(World, Self->GetActorLocation(), EscapeLocation))
 		{
-			FVector EscapeLocation;
-			if (ACampfire::FindSafeNavPointNear(World, Self->GetActorLocation(), 1500.0f, EscapeLocation))
-			{
-				BlackboardComp->SetValueAsVector(AIBlackboard::MoveLocation, EscapeLocation);
-				Controller->MoveToLocation(EscapeLocation, 80.0f);
-			}
-			else
-			{
-				Controller->StopMovement();
-			}
+			Controller->StopMovement();
+			return;
 		}
+
+		BlackboardComp->SetValueAsVector(AIBlackboard::MoveLocation, EscapeLocation);
+		Controller->MoveToLocation(EscapeLocation, 80.0f);
 		return;
 	}
 

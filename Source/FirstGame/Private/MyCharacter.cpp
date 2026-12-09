@@ -220,18 +220,29 @@ void AMyCharacter::RefillTorchFuel(float Amount)
 void AMyCharacter::UpdateTorchVisualsFromFuel()
 {
 	const float FuelAlpha = MaxTorchFuel > 0.0f ? (TorchFuel / MaxTorchFuel) : 0.0f;
-	const float VisualScale = FMath::Lerp(MinTorchFuelVisualScale, 1.0f, FuelAlpha);
+	const float Shaped = FMath::Pow(FuelAlpha, 2.2f);
+	const float VisualScale = FMath::Lerp(MinTorchFuelVisualScale, 1.0f, Shaped);
 
 	if (TorchLight)
 	{
 		if (bTorchOn)
 		{
 			TorchLight->SetIntensity(TorchLightIntensity * VisualScale);
-			TorchLight->SetAttenuationRadius(TorchLightRadius * VisualScale);
+			TorchLight->SetAttenuationRadius(TorchLightRadius * FMath::Lerp(0.28f, 1.0f, Shaped));
+			TorchLight->SetLightColor(FLinearColor::LerpUsingHSV(
+				FLinearColor(1.0f, 0.12f, 0.02f),
+				FLinearColor(1.0f, 0.45f, 0.12f),
+				Shaped));
 		}
 		else
 		{
 			TorchLight->SetIntensity(0.0f);
 		}
+	}
+
+	if (TorchFire)
+	{
+		const float FlameScale = bTorchOn ? FMath::Lerp(0.2f, 1.0f, Shaped) : 1.0f;
+		TorchFire->SetRelativeScale3D(FVector(FlameScale));
 	}
 }

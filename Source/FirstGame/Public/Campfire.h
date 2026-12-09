@@ -6,8 +6,8 @@
 
 class AMyCharacter;
 class USphereComponent;
+class UCapsuleComponent;
 class UPointLightComponent;
-class UNavModifierComponent;
 
 UCLASS(Blueprintable)
 class FIRSTGAME_API ACampfire : public AActor
@@ -29,10 +29,10 @@ public:
 	TObjectPtr<USphereComponent> SafeZone;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Campfire")
-	TObjectPtr<UPointLightComponent> FireLight;
+	TObjectPtr<UCapsuleComponent> NavBlock;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Campfire")
-	TObjectPtr<UNavModifierComponent> NavModifier;
+	TObjectPtr<UPointLightComponent> FireLight;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Campfire", meta = (ClampMin = "50.0"))
 	float SafeLightRadius = 700.0f;
@@ -53,6 +53,7 @@ public:
 		float SearchRadius,
 		FVector& OutLocation,
 		float Margin = AIAvoidMargin);
+	static bool FindEscapeFromSafeLight(UWorld* World, const FVector& FromLocation, FVector& OutLocation);
 
 protected:
 	UFUNCTION()

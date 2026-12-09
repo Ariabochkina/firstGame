@@ -62,8 +62,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Torch|Fuel", meta = (ClampMin = "0.0"))
 	float TorchFuelDrainRate = 8.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Torch|Fuel", meta = (ClampMin = "0.05", ClampMax = "1.0"))
-	float MinTorchFuelVisualScale = 0.25f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Torch|Fuel", meta = (ClampMin = "0.02", ClampMax = "1.0"))
+	float MinTorchFuelVisualScale = 0.06f;
 
 	UPROPERTY(BlueprintReadOnly)
 	bool bIsSprinting = false;
