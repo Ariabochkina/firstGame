@@ -4,6 +4,7 @@
 #include "AI/EnemyCharacter.h"
 #include "AIController.h"
 #include "BehaviorTree/BlackboardComponent.h"
+#include "Campfire.h"
 #include "NavigationSystem.h"
 
 UBTTask_FindSuspicionLocation::UBTTask_FindSuspicionLocation()
@@ -20,7 +21,8 @@ EBTNodeResult::Type UBTTask_FindSuspicionLocation::ExecuteTask(UBehaviorTreeComp
 	AAIController* Controller = OwnerComp.GetAIOwner();
 	UBlackboardComponent* BlackboardComp = OwnerComp.GetBlackboardComponent();
 	APawn* Self = Controller ? Controller->GetPawn() : nullptr;
-	UNavigationSystemV1* NavSys = Controller ? UNavigationSystemV1::GetCurrent(Controller->GetWorld()) : nullptr;
+	UWorld* World = Controller ? Controller->GetWorld() : nullptr;
+	UNavigationSystemV1* NavSys = World ? UNavigationSystemV1::GetCurrent(World) : nullptr;
 	if (!Self || !BlackboardComp || !NavSys)
 	{
 		return EBTNodeResult::Failed;
@@ -28,6 +30,11 @@ EBTNodeResult::Type UBTTask_FindSuspicionLocation::ExecuteTask(UBehaviorTreeComp
 
 	const AActor* Suspect = Cast<AActor>(BlackboardComp->GetValueAsObject(SuspectActorKey.SelectedKeyName));
 	if (!Suspect)
+	{
+		return EBTNodeResult::Failed;
+	}
+
+	if (ACampfire::IsLocationInAnySafeLight(World, Suspect->GetActorLocation()))
 	{
 		return EBTNodeResult::Failed;
 	}
@@ -44,12 +51,12 @@ EBTNodeResult::Type UBTTask_FindSuspicionLocation::ExecuteTask(UBehaviorTreeComp
 		FVector2f(MinRadius, MaxRadius),
 		Distance);
 
-	FNavLocation Result;
-	if (!NavSys->GetRandomReachablePointInRadius(Suspect->GetActorLocation(), FMath::Max(Radius, 100.0f), Result))
+	FVector SafeLocation;
+	if (ACampfire::FindSafeNavPointNear(World, Suspect->GetActorLocation(), FMath::Max(Radius, 100.0f), SafeLocation))
 	{
-		return EBTNodeResult::Failed;
+		BlackboardComp->SetValueAsVector(MoveLocationKey.SelectedKeyName, SafeLocation);
+		return EBTNodeResult::Succeeded;
 	}
 
-	BlackboardComp->SetValueAsVector(MoveLocationKey.SelectedKeyName, Result.Location);
-	return EBTNodeResult::Succeeded;
+	return EBTNodeResult::Failed;
 }

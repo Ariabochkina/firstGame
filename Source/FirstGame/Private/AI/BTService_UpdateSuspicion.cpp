@@ -4,7 +4,9 @@
 #include "AI/EnemyCharacter.h"
 #include "AIController.h"
 #include "BehaviorTree/BlackboardComponent.h"
+#include "Campfire.h"
 #include "Kismet/GameplayStatics.h"
+#include "Navigation/PathFollowingComponent.h"
 
 UBTService_UpdateSuspicion::UBTService_UpdateSuspicion()
 {
@@ -27,41 +29,110 @@ void UBTService_UpdateSuspicion::TickNode(UBehaviorTreeComponent& OwnerComp, uin
 	UBlackboardComponent* BlackboardComp = OwnerComp.GetBlackboardComponent();
 	AAIController* Controller = OwnerComp.GetAIOwner();
 	APawn* Self = Controller ? Controller->GetPawn() : nullptr;
-	if (!BlackboardComp || !Self)
+	if (!BlackboardComp || !Controller || !Self)
 	{
 		return;
 	}
 
 	AEnemyCharacter* Enemy = Cast<AEnemyCharacter>(Self);
 	APawn* Player = UGameplayStatics::GetPlayerPawn(Self, 0);
-	const bool bChasing = BlackboardComp->GetValueAsObject(TargetActorKey.SelectedKeyName) != nullptr;
-	const float Distance = Player
-		? static_cast<float>(FVector::Dist(Self->GetActorLocation(), Player->GetActorLocation()))
-		: TNumericLimits<float>::Max();
-	const float Range = Enemy ? Enemy->SuspicionRange : 2000.0f;
+	UWorld* World = Self->GetWorld();
 
-	if (bChasing)
+	auto ClearCombatKeys = [&]()
+	{
+		BlackboardComp->ClearValue(TargetActorKey.SelectedKeyName);
+		BlackboardComp->ClearValue(SuspectActorKey.SelectedKeyName);
+		if (Enemy)
+		{
+			Enemy->SetStateText(TEXT(""));
+		}
+	};
+
+	if (!Player)
+	{
+		ClearCombatKeys();
+		return;
+	}
+
+	if (ACampfire::IsLocationInAnySafeLight(World, Self->GetActorLocation()))
+	{
+		ClearCombatKeys();
+
+		const FVector CurrentMove = BlackboardComp->GetValueAsVector(AIBlackboard::MoveLocation);
+		const bool bHasValidEscape = !CurrentMove.IsNearlyZero()
+			&& !ACampfire::IsLocationInAnySafeLight(World, CurrentMove, ACampfire::AIAvoidMargin);
+
+		if (bHasValidEscape)
+		{
+			if (Controller->GetMoveStatus() != EPathFollowingStatus::Type::Moving)
+			{
+				Controller->MoveToLocation(CurrentMove, 80.0f);
+			}
+		}
+		else
+		{
+			FVector EscapeLocation;
+			if (ACampfire::FindSafeNavPointNear(World, Self->GetActorLocation(), 1500.0f, EscapeLocation))
+			{
+				BlackboardComp->SetValueAsVector(AIBlackboard::MoveLocation, EscapeLocation);
+				Controller->MoveToLocation(EscapeLocation, 80.0f);
+			}
+			else
+			{
+				Controller->StopMovement();
+			}
+		}
+		return;
+	}
+
+	if (ACampfire::IsLocationInAnySafeLight(World, Player->GetActorLocation()))
+	{
+		ClearCombatKeys();
+		return;
+	}
+
+	const float Distance = static_cast<float>(FVector::Dist(Self->GetActorLocation(), Player->GetActorLocation()));
+	const float SightRadius = Enemy ? Enemy->SightRadius : 1200.0f;
+	const float SuspicionRange = Enemy ? Enemy->SuspicionRange : 2000.0f;
+	constexpr float CloseSightDistance = 300.0f;
+
+	const bool bCanSeePlayer = Distance <= SightRadius
+		&& (Distance <= CloseSightDistance || Controller->LineOfSightTo(Player));
+
+	if (bCanSeePlayer)
+	{
+		BlackboardComp->SetValueAsObject(TargetActorKey.SelectedKeyName, Player);
+		BlackboardComp->ClearValue(SuspectActorKey.SelectedKeyName);
+		if (Enemy)
+		{
+			Enemy->SetStateText(TEXT("!"));
+		}
+		return;
+	}
+
+	if (BlackboardComp->GetValueAsObject(TargetActorKey.SelectedKeyName) != nullptr)
 	{
 		BlackboardComp->ClearValue(SuspectActorKey.SelectedKeyName);
 		if (Enemy)
 		{
 			Enemy->SetStateText(TEXT("!"));
 		}
+		return;
 	}
-	else if (Player && Distance <= Range)
+
+	if (Distance <= SuspicionRange)
 	{
 		BlackboardComp->SetValueAsObject(SuspectActorKey.SelectedKeyName, Player);
 		if (Enemy)
 		{
 			Enemy->SetStateText(TEXT("?"));
 		}
+		return;
 	}
-	else
+
+	BlackboardComp->ClearValue(SuspectActorKey.SelectedKeyName);
+	if (Enemy)
 	{
-		BlackboardComp->ClearValue(SuspectActorKey.SelectedKeyName);
-		if (Enemy)
-		{
-			Enemy->SetStateText(TEXT(""));
-		}
+		Enemy->SetStateText(TEXT(""));
 	}
 }

@@ -6,7 +6,7 @@ Unreal Engine 5.8. Проект на основе шаблона Third Person, �
 
 - **Наследование.** C++ класс `AMyCharacter` (наследник `ACharacter`). Родитель `BP_ThirdPersonCharacter` заменён на него (File -> Reparent Blueprint), движение, камера и прыжок из шаблона работают как раньше.
 - **Enhanced Input.** Созданы `IA_Sprint` (Left Shift) и `IA_Interact` (E) и добавлены в `IMC_Default`. Привязка через `BindAction` в `SetupPlayerInputComponent`. Ассеты назначены в Class Defaults `BP_ThirdPersonCharacter` (поля `SprintAction` и `InteractAction`).
-- **Делегат.** `OnInteract` (Dynamic Multicast Delegate): вызывается (`Broadcast`) при нажатии E. В `BP_ThirdPersonCharacter` на него подписка (Bind Event to On Interact в Event BeginPlay), обработчик `HandleInteract` выводит `Interaction triggered!` через Print String.
+- **Делегат.** `OnInteract` (Dynamic Multicast Delegate): вызывается (`Broadcast`) при нажатии E. Костры подписаны на него и заправляют факел в радиусе `InteractRadius`; если костра рядом нет, показывается подсказка `Get closer to a campfire to refuel`.
 - **Спринт.** При зажатом Left Shift `MaxWalkSpeed` увеличивается до `SprintSpeed` (1000), при отпускании возвращается обычная скорость. Состояние хранится в `bIsSprinting` (`UPROPERTY(BlueprintReadOnly)`).
 - **Animation Blueprint.** В `ABP_Unarmed` добавлена переменная `bIsSprinting` (обновляется в Event Graph через Cast To MyCharacter), в State Machine добавлено состояние `Sprint` (анимация `MF_Unarmed_Jog_Fwd`, зациклена) с переходами `Locomotion <-> Sprint`. Переход в Sprint: `bIsSprinting AND ShouldMove`, обратно: `NOT (bIsSprinting AND ShouldMove)`. Условие `ShouldMove` нужно, чтобы при зажатом Shift на месте не проигрывалась анимация бега на месте.
 - **Stamina.**
@@ -24,7 +24,7 @@ Unreal Engine 5.8. Проект на основе шаблона Third Person, �
 | Мышь       | поворот камеры                                    |
 | Space      | прыжок                                            |
 | Left Shift | спринт                                            |
-| E          | взаимодействие (надпись `Interaction triggered!`) |
+| E          | взаимодействие / заправка факела у костра         |
 
 ## Параметры (можно менять в Class Defaults `BP_ThirdPersonCharacter`)
 

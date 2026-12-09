@@ -44,8 +44,8 @@ void UBTService_UpdateTorchFear::TickNode(UBehaviorTreeComponent& OwnerComp, uin
 			}
 
 			const float Distance = FVector::Dist(Self->GetActorLocation(), LightLocation);
-			const float Radius = FMath::Max(Player->TorchLightRadius, 1.0f);
-			bAfraid = Distance < Radius;
+			const float Radius = Player->GetTorchAffectRadius();
+			bAfraid = Radius > 0.0f && Distance < Radius;
 		}
 	}
 

@@ -1,4 +1,5 @@
 #include "MyCharacter.h"
+#include "Campfire.h"
 #include "InputAction.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -8,6 +9,13 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "NiagaraComponent.h"
 #include "Engine/Engine.h"
+
+namespace
+{
+	constexpr int32 ToastMessageKey = 0;
+	constexpr int32 StaminaMessageKey = 1;
+	constexpr int32 FuelMessageKey = 2;
+}
 
 AMyCharacter::AMyCharacter()
 {
@@ -43,6 +51,7 @@ void AMyCharacter::BeginPlay()
 	Super::BeginPlay();
 	WalkSpeed = GetCharacterMovement()->MaxWalkSpeed;
 	Stamina = MaxStamina;
+	TorchFuel = MaxTorchFuel;
 
 	if (APlayerController* PC = Cast<APlayerController>(GetController()))
 	{
@@ -73,10 +82,25 @@ void AMyCharacter::Tick(float DeltaTime)
 	{
 		Stamina = FMath::Min(MaxStamina, Stamina + StaminaRegenRate * DeltaTime);
 	}
+
+	if (bTorchOn)
+	{
+		TorchFuel = FMath::Max(0.0f, TorchFuel - TorchFuelDrainRate * DeltaTime);
+		UpdateTorchVisualsFromFuel();
+
+		if (TorchFuel <= 0.0f)
+		{
+			SetTorchOn(false);
+			ShowToast(TEXT("Torch is out of fuel"), FColor(255, 90, 160));
+		}
+	}
+
 	if (GEngine)
 	{
-		GEngine->AddOnScreenDebugMessage(1, 0.0f, FColor::Yellow,
+		GEngine->AddOnScreenDebugMessage(StaminaMessageKey, 0.0f, FColor::Yellow,
 			FString::Printf(TEXT("Stamina: %.0f / %.0f"), Stamina, MaxStamina));
+		GEngine->AddOnScreenDebugMessage(FuelMessageKey, 0.0f, FColor::Orange,
+			FString::Printf(TEXT("Torch Fuel: %.0f / %.0f"), TorchFuel, MaxTorchFuel));
 	}
 }
 
@@ -119,25 +143,52 @@ void AMyCharacter::StopSprint()
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 }
 
+void AMyCharacter::ShowToast(const FString& Message, const FColor& Color)
+{
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(ToastMessageKey, 2.0f, Color, Message);
+	}
+}
+
+float AMyCharacter::GetTorchAffectRadius() const
+{
+	if (!bTorchOn || !TorchLight)
+	{
+		return 0.0f;
+	}
+
+	return FMath::Max(TorchLight->AttenuationRadius, 1.0f);
+}
+
 void AMyCharacter::Interact()
 {
 	OnInteract.Broadcast();
+
+	if (!ACampfire::IsActorInAnyInteractRange(GetWorld(), this))
+	{
+		ShowToast(TEXT("Get closer to a campfire to refuel"), FColor(120, 220, 255));
+	}
 }
 
 void AMyCharacter::ToggleTorch()
 {
+	if (!bTorchOn && TorchFuel <= 0.0f)
+	{
+		ShowToast(TEXT("Torch is out of fuel"), FColor(255, 90, 160));
+		return;
+	}
+
 	SetTorchOn(!bTorchOn);
 }
 
 void AMyCharacter::SetTorchOn(bool bOn)
 {
-	bTorchOn = bOn;
+	bTorchOn = bOn && TorchFuel > 0.0f;
 
 	if (TorchLight)
 	{
 		TorchLight->SetVisibility(bTorchOn);
-		TorchLight->SetIntensity(bTorchOn ? TorchLightIntensity : 0.0f);
-		TorchLight->SetAttenuationRadius(TorchLightRadius);
 	}
 
 	if (TorchFire)
@@ -153,6 +204,34 @@ void AMyCharacter::SetTorchOn(bool bOn)
 		{
 			TorchFire->Deactivate();
 			TorchFire->SetActive(false, true);
+		}
+	}
+
+	UpdateTorchVisualsFromFuel();
+}
+
+void AMyCharacter::RefillTorchFuel(float Amount)
+{
+	TorchFuel = FMath::Clamp(TorchFuel + Amount, 0.0f, MaxTorchFuel);
+	UpdateTorchVisualsFromFuel();
+	ShowToast(TEXT("Torch refueled at campfire"), FColor(120, 255, 140));
+}
+
+void AMyCharacter::UpdateTorchVisualsFromFuel()
+{
+	const float FuelAlpha = MaxTorchFuel > 0.0f ? (TorchFuel / MaxTorchFuel) : 0.0f;
+	const float VisualScale = FMath::Lerp(MinTorchFuelVisualScale, 1.0f, FuelAlpha);
+
+	if (TorchLight)
+	{
+		if (bTorchOn)
+		{
+			TorchLight->SetIntensity(TorchLightIntensity * VisualScale);
+			TorchLight->SetAttenuationRadius(TorchLightRadius * VisualScale);
+		}
+		else
+		{
+			TorchLight->SetIntensity(0.0f);
 		}
 	}
 }

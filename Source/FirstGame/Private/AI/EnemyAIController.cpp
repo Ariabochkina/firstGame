@@ -5,6 +5,7 @@
 #include "BehaviorTree/BehaviorTree.h"
 #include "BehaviorTree/BehaviorTreeComponent.h"
 #include "BehaviorTree/BlackboardComponent.h"
+#include "Campfire.h"
 #include "NavigationSystem.h"
 #include "TimerManager.h"
 #include "Perception/AIPerceptionComponent.h"
@@ -89,8 +90,11 @@ void AEnemyAIController::TryPrimePatrol()
 	}
 
 	const FVector Origin = ControlledPawn->GetActorLocation();
+	FVector SafePoint;
 	FNavLocation Point;
-	const bool bFound = NavSys->GetRandomReachablePointInRadius(Origin, 800.0f, Point)
+	const bool bFoundSafe = ACampfire::FindSafeNavPointNear(GetWorld(), Origin, 800.0f, SafePoint);
+	const bool bFound = bFoundSafe
+		|| NavSys->GetRandomReachablePointInRadius(Origin, 800.0f, Point)
 		|| NavSys->ProjectPointToNavigation(Origin, Point, FVector(1000.0f, 1000.0f, 1000.0f));
 
 	if (!bFound)
@@ -102,8 +106,18 @@ void AEnemyAIController::TryPrimePatrol()
 		return;
 	}
 
-	BlackboardComp->SetValueAsVector(AIBlackboard::HomeLocation, Point.Location);
-	BlackboardComp->SetValueAsVector(AIBlackboard::MoveLocation, Point.Location);
+	const FVector Chosen = bFoundSafe ? SafePoint : Point.Location;
+	if (!bFoundSafe && ACampfire::IsLocationInAnySafeLight(GetWorld(), Chosen))
+	{
+		if (++PatrolPrimeAttempts < 20)
+		{
+			GetWorldTimerManager().SetTimer(PatrolPrimeTimer, this, &AEnemyAIController::TryPrimePatrol, 0.25f, false);
+		}
+		return;
+	}
+
+	BlackboardComp->SetValueAsVector(AIBlackboard::HomeLocation, Chosen);
+	BlackboardComp->SetValueAsVector(AIBlackboard::MoveLocation, Chosen);
 
 	if (UBehaviorTreeComponent* BehaviorTreeComp = Cast<UBehaviorTreeComponent>(BrainComponent))
 	{
@@ -125,12 +139,17 @@ void AEnemyAIController::OnTargetPerceptionUpdated(AActor* Actor, FAIStimulus St
 		return;
 	}
 
-	if (Stimulus.WasSuccessfullySensed())
-	{
-		BlackboardComp->SetValueAsObject(AIBlackboard::TargetActor, Actor);
-	}
-	else
+	if (!Stimulus.WasSuccessfullySensed())
 	{
 		BlackboardComp->ClearValue(AIBlackboard::TargetActor);
+		return;
 	}
+
+	if (ACampfire::IsLocationInAnySafeLight(GetWorld(), Actor->GetActorLocation()))
+	{
+		BlackboardComp->ClearValue(AIBlackboard::TargetActor);
+		return;
+	}
+
+	BlackboardComp->SetValueAsObject(AIBlackboard::TargetActor, Actor);
 }

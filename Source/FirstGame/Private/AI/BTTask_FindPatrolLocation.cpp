@@ -3,6 +3,7 @@
 #include "AI/AIBlackboardKeys.h"
 #include "AIController.h"
 #include "BehaviorTree/BlackboardComponent.h"
+#include "Campfire.h"
 #include "NavigationSystem.h"
 
 UBTTask_FindPatrolLocation::UBTTask_FindPatrolLocation()
@@ -19,7 +20,8 @@ EBTNodeResult::Type UBTTask_FindPatrolLocation::ExecuteTask(UBehaviorTreeCompone
 	AAIController* Controller = OwnerComp.GetAIOwner();
 	UBlackboardComponent* BlackboardComp = OwnerComp.GetBlackboardComponent();
 	APawn* Pawn = Controller ? Controller->GetPawn() : nullptr;
-	UNavigationSystemV1* NavSys = Controller ? UNavigationSystemV1::GetCurrent(Controller->GetWorld()) : nullptr;
+	UWorld* World = Controller ? Controller->GetWorld() : nullptr;
+	UNavigationSystemV1* NavSys = World ? UNavigationSystemV1::GetCurrent(World) : nullptr;
 	if (!Controller || !BlackboardComp || !NavSys || !Pawn)
 	{
 		return EBTNodeResult::Failed;
@@ -36,6 +38,14 @@ EBTNodeResult::Type UBTTask_FindPatrolLocation::ExecuteTask(UBehaviorTreeCompone
 		Origin = Projected.Location;
 	}
 
+	FVector SafeLocation;
+	if (ACampfire::FindSafeNavPointNear(World, Origin, PatrolRadius, SafeLocation)
+		|| ACampfire::FindSafeNavPointNear(World, Pawn->GetActorLocation(), PatrolRadius, SafeLocation))
+	{
+		BlackboardComp->SetValueAsVector(MoveLocationKey.SelectedKeyName, SafeLocation);
+		return EBTNodeResult::Succeeded;
+	}
+
 	FNavLocation Result;
 	if (!NavSys->GetRandomReachablePointInRadius(Origin, PatrolRadius, Result))
 	{
@@ -43,6 +53,11 @@ EBTNodeResult::Type UBTTask_FindPatrolLocation::ExecuteTask(UBehaviorTreeCompone
 		{
 			return EBTNodeResult::Failed;
 		}
+	}
+
+	if (ACampfire::IsLocationInAnySafeLight(World, Result.Location))
+	{
+		return EBTNodeResult::Failed;
 	}
 
 	BlackboardComp->SetValueAsVector(MoveLocationKey.SelectedKeyName, Result.Location);

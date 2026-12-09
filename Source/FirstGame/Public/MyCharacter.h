@@ -53,6 +53,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Torch", meta = (ClampMin = "0.0"))
 	float TorchLightRadius = 1200.0f;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Torch|Fuel", meta = (ClampMin = "1.0"))
+	float MaxTorchFuel = 100.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Torch|Fuel")
+	float TorchFuel = 100.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Torch|Fuel", meta = (ClampMin = "0.0"))
+	float TorchFuelDrainRate = 8.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Torch|Fuel", meta = (ClampMin = "0.05", ClampMax = "1.0"))
+	float MinTorchFuelVisualScale = 0.25f;
+
 	UPROPERTY(BlueprintReadOnly)
 	bool bIsSprinting = false;
 
@@ -61,6 +73,10 @@ public:
 	void Interact();
 	void ToggleTorch();
 	void SetTorchOn(bool bOn);
+	void RefillTorchFuel(float Amount);
+	void UpdateTorchVisualsFromFuel();
+	void ShowToast(const FString& Message, const FColor& Color);
+	float GetTorchAffectRadius() const;
 
 	UPROPERTY(BlueprintAssignable)
 	FOnInteractSignature OnInteract;

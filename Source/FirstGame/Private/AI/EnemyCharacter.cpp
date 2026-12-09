@@ -195,9 +195,9 @@ void AEnemyCharacter::UpdateGhostLightExposure(float DeltaTime)
 			}
 
 			const float Distance = FVector::Dist(GetActorLocation(), LightLocation);
-			const float Radius = FMath::Max(Player->TorchLightRadius, 1.0f);
+			const float Radius = Player->GetTorchAffectRadius();
 
-			if (Distance < Radius)
+			if (Radius > 0.0f && Distance < Radius)
 			{
 				const float Normalized = 1.0f - (Distance / Radius);
 				TargetExposure = FMath::Clamp(Normalized, 0.0f, 1.0f);
