@@ -13,8 +13,6 @@
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "MyCharacter.h"
-#include "NiagaraFunctionLibrary.h"
-#include "NiagaraSystem.h"
 
 AEnemyCharacter::AEnemyCharacter()
 {
@@ -292,15 +290,6 @@ void AEnemyCharacter::StartDissolve()
 		{
 			Brain->StopLogic(TEXT("Exiled by torch"));
 		}
-	}
-
-	if (ExileBurstEffect)
-	{
-		UNiagaraFunctionLibrary::SpawnSystemAtLocation(
-			GetWorld(),
-			ExileBurstEffect,
-			GetActorLocation() + FVector(0.0f, 0.0f, 50.0f),
-			GetActorRotation());
 	}
 
 	ApplyGhostMaterialParams();

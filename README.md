@@ -6,7 +6,7 @@ Unreal Engine 5.8. Проект на основе шаблона Third Person, �
 
 - **Наследование.** C++ класс `AMyCharacter` (наследник `ACharacter`). Родитель `BP_ThirdPersonCharacter` заменён на него (File -> Reparent Blueprint), движение, камера и прыжок из шаблона работают как раньше.
 - **Enhanced Input.** Созданы `IA_Sprint` (Left Shift) и `IA_Interact` (E) и добавлены в `IMC_Default`. Привязка через `BindAction` в `SetupPlayerInputComponent`. Ассеты назначены в Class Defaults `BP_ThirdPersonCharacter` (поля `SprintAction` и `InteractAction`).
-- **Делегат.** `OnInteract` (Dynamic Multicast Delegate): вызывается (`Broadcast`) при нажатии E. Костры подписаны на него и заправляют факел в радиусе `InteractRadius`; если костра рядом нет, показывается подсказка `Get closer to a campfire to refuel`.
+- **Делегат.** `OnInteract` (Dynamic Multicast Delegate): вызывается (`Broadcast`) при нажатии E. На него подписаны костры, см. ДЗ3.
 - **Спринт.** При зажатом Left Shift `MaxWalkSpeed` увеличивается до `SprintSpeed` (1000), при отпускании возвращается обычная скорость. Состояние хранится в `bIsSprinting` (`UPROPERTY(BlueprintReadOnly)`).
 - **Animation Blueprint.** В `ABP_Unarmed` добавлена переменная `bIsSprinting` (обновляется в Event Graph через Cast To MyCharacter), в State Machine добавлено состояние `Sprint` (анимация `MF_Unarmed_Jog_Fwd`, зациклена) с переходами `Locomotion <-> Sprint`. Переход в Sprint: `bIsSprinting AND ShouldMove`, обратно: `NOT (bIsSprinting AND ShouldMove)`. Условие `ShouldMove` нужно, чтобы при зажатом Shift на месте не проигрывалась анимация бега на месте.
 - **Stamina.**
@@ -25,6 +25,7 @@ Unreal Engine 5.8. Проект на основе шаблона Third Person, �
 | Space      | прыжок                                            |
 | Left Shift | спринт                                            |
 | E          | взаимодействие / заправка факела у костра         |
+| F          | включить или выключить факел                      |
 
 ## Параметры (можно менять в Class Defaults `BP_ThirdPersonCharacter`)
 
@@ -52,9 +53,10 @@ Unreal Engine 5.8. Проект на основе шаблона Third Person, �
 - C++ `AEnemyCharacter` + `AEnemyAIController` (`AAIController`). Контроллер только пишет факты в Blackboard (зрение -> `TargetActor`), решения принимает Behavior Tree.
 - Ассеты: `Content/AI/BB_Enemy`, `BT_Enemy`, `BP_Enemy`. На уровне стоят несколько `BP_Enemy`.
 - Дерево (приоритет слева направо):
-  1. **Chase** - если задан `TargetActor`: быстрее идёт к игроку (`Move To`).
-  2. **Suspicion** - бонус, см. ниже.
-  3. **Patrol** - ходит вокруг `HomeLocation` (точка спавна).
+  1. **Afraid of torch** - см. ДЗ3.
+  2. **Chase** - если задан `TargetActor`: быстрее идёт к игроку (`Move To`).
+  3. **Suspicion** - бонус, см. ниже.
+  4. **Patrol** - ходит вокруг `HomeLocation` (точка спавна).
 - Зрение: `AIPerception` Sight. Радиусы настраиваются в `BP_Enemy` (категории AI | Sight).
 - Кастомные таски для базы: `Find Patrol Location`, `Set Movement Speed`.
 
@@ -67,16 +69,18 @@ Unreal Engine 5.8. Проект на основе шаблона Third Person, �
 Как устроено:
 
 1. Service `Update Suspicion` (кастомный `UBTService`) раз в ~0.25 с:
-   - если есть `TargetActor` (погоня) - подозрение сбрасывается;
+   - если игрок в `SightRadius` и его видно, в Blackboard пишется `TargetActor`;
+   - если погоня уже идёт - подозрение сбрасывается;
    - иначе если дистанция до игрока <= `SuspicionRange` - в Blackboard пишется `SuspectActor` (игрок);
    - если дальше - `SuspectActor` очищается, снова обычный патруль.
+   - свет костра сбрасывает погоню и подозрение, см. ДЗ3.
 2. Task `Find Suspicion Location` (кастомный `UBTTaskNode`):
    - берёт позицию игрока из `SuspectActor`;
    - радиус точки = `map(дистанция, SuspicionMinDistance..SuspicionRange -> SuspicionMinRadius..SuspicionMaxRadius)`;
    - пишет результат в `MoveLocation`, дальше обычный `Move To`.
 3. Ветка **Suspicion** в `BT_Enemy` между Chase и Patrol (декоратор `SuspectActor Is Set`).
 
-Над головой показывается `?` (подозрение) и `!` (погоня) через `StateText`. Галочка **Show State Text** в `BP_Enemy` сейчас включена для удобства; её можно выключить, если индикатор не нужен.
+Над головой показывается `?` (подозрение) и `!` (погоня) через `StateText`. Галочка **Show State Text** в `BP_Enemy` сейчас включена; её можно выключить, если индикатор не нужен.
 
 ### Параметры ИИ (Class Defaults / инстанс `BP_Enemy`)
 
@@ -92,3 +96,106 @@ Unreal Engine 5.8. Проект на основе шаблона Third Person, �
 | `bShowStateText` | true | показать `?` / `!` над головой (можно выключить) |
 
 Скорости Chase / Suspicion / Patrol задаются в узлах **Set Movement Speed** внутри `BT_Enemy`.
+
+## ДЗ3 - тьма, факел и призраки
+
+Та же карта `Lvl_Forest`. Сделаны пункты базы 1-4 и оба бонуса на 9-10.
+
+### Тёмная локация и костры
+
+Без факела лес тёмный. Свет костров видно издалека, по ним можно ориентироваться.
+
+- Приглушены Directional Light, небо и Exponential Height Fog. Туман оставлен.
+- Ориентиры - три костра (дрова, огонь, свой Point Light) в папке `Bonfires`.
+- На каждый в ту же точку поставлен `BP_Campfire` (C++ `ACampfire`). Картинка костра на месте: блюпринт добавляет заправку факела и место, где призраки игрока не трогают.
+
+### Факел
+
+F зажигает и гасит факел в руке. Пока он горит, вокруг светло и на экране виден запас. Когда запас кончается, факел сам тухнет и больше не зажигается, пока его не заправить.
+
+- `IA_Torch`, клавиша F, добавлен в `IMC_Default`. Поле `TorchAction` назначено в `BP_ThirdPersonCharacter`.
+- Меш на сокете `hand_r`. К нему прикреплены Point Light (`TorchLight`) и Niagara (`TorchFire`).
+- F вызывает `ToggleTorch`. Свет и огонь включаются из `SetTorchOn`, пока `TorchFuel > 0`. Повторное F гасит. На нуле топлива F пишет `Torch is out of fuel`.
+- На экране рядом со стаминой строка `Torch Fuel`.
+
+### Материал призрака
+
+В темноте призрак полупрозрачный, по контуру светится, силуэт читается. В свете факела он теплеет: чем ближе к огню, тем сильнее меняются цвет и прозрачность. Если погасить факел или отойти - цвет возвращается. Пока его жжечь, вид тоже меняется, а в конце он растворяется.
+
+- `M_Ghost`: Translucent, Fresnel, свечение. Скаляры `LightExposure` (реакция на свет), `HurtAmount` (урон), `DissolveAmount` (растворение).
+- В `BeginPlay` у `AEnemyCharacter` на меш и на `AuraMesh` создаётся Material Instance Dynamic. Каждый тик в него пишутся эти три скаляра.
+- `LightExposure` растёт внутри радиуса факела и спадает снаружи. Чем меньше здоровья, тем слабее эта вспышка, чтобы на низком HP призрак не загорался целиком.
+
+### Реакция в Behavior Tree
+
+Факел выключен - призрак преследует как в ДЗ 2. Факел включён и призрак в пятне света - он замирает, чтобы было видно, как теплеет материал. Пока топливо садится, пятно света меньше, и замерший призрак может по чуть-чуть шагнуть ближе.
+
+- В `BB_Enemy` ключ `AfraidOfTorch` (bool).
+- Service `Update Torch Fear` пишет его, если факел включён и дистанция меньше текущего радиуса света (уже с учётом топлива).
+- В `BT_Enemy` слева от Chase ветка с декоратором `AfraidOfTorch` и узлом Wait: призрак стоит на месте.
+
+### Бонус: изгнание
+
+Если стоять рядом с горящим факелом, призрак теряет здоровье, его материал темнеет от урона, падает `HP`. Когда здоровье кончается, он растворяется и исчезает.
+
+- У `AEnemyCharacter` есть `Health` / `MaxHealth` (100).
+- В `Tick`, `UpdateExileFromTorch`: если факел включён и дистанция меньше `ExileDamageRadius` (400), здоровье падает на `TorchDamagePerSecond` (35) в секунду.
+- `HurtAmount` = `1 - Health / MaxHealth` и сразу идёт в материал.
+- При `Health <= 0` дерево останавливается, движение выключается, аура прячется, `DissolveAmount` за `DissolveDuration` (1.6 с) доходит до 1, затем актор уничтожается.
+- `bShowHealthText` пишет над головой `HP`. Галочку можно выключить.
+
+### Бонус: запас факела и безопасная зона костра
+
+Факел не горит вечно: пламя тускнеет, пятно света сужается, на нуле он гаснет. Чтобы заправить, нужно подойти к костру и нажать E. Если нажать E далеко, на экране будет подсказка подойти ближе.
+
+У костра безопасно. Призрак не гонится и не ищет, пока игрок стоит в его свете. Сам в этот круг он не заходит, а если уже оказался внутри - выходит наружу. Игрок через свет проходит свободно.
+
+Запас:
+
+- `TorchFuel` / `MaxTorchFuel` (100). Пока факел горит, в `Tick` тратится `TorchFuelDrainRate` (8 в секунду).
+- Вместе с запасом падают яркость, радиус света и размер пламени.
+- На нуле `SetTorchOn(false)` и тост `Torch is out of fuel`.
+
+Заправка тем же E, что в ДЗ 1:
+
+- `ACampfire` в `BeginPlay` подписывается на `OnInteract`.
+- Если игрок ближе `InteractRadius` (250), `RefillTorchFuel` доливает `FuelRefillAmount` (100) и пишет `Torch refueled at campfire`.
+- Если костра рядом нет, E пишет `Get closer to a campfire to refuel`.
+
+Безопасная зона:
+
+- Радиус зоны - `SafeLightRadius` на каждом `BP_Campfire` (700). По этому числу код решает, внутри игрок или призрак.
+- Дыру в навмеше режет капсула `NavBlock` (`NavArea_Null`). Игрок сквозь зону ходит, ИИ по сетке через неё не строится.
+- `Find Patrol Location`, `Find Suspicion Location` и стартовая точка патруля берутся снаружи зоны.
+- Если игрок в зоне, погоня и подозрение сбрасываются, `!` и `?` пропадают.
+- Если призрак сам оказался внутри, сервис `Update Suspicion` выводит его от центра костра наружу.
+
+### Параметры факела (`BP_ThirdPersonCharacter`)
+
+| Параметр | По умолчанию | Назначение |
+| --- | --- | --- |
+| `TorchLightIntensity` | 500 | яркость при полном баке |
+| `TorchLightRadius` | 1200 | радиус света при полном баке |
+| `MaxTorchFuel` | 100 | максимум запаса |
+| `TorchFuelDrainRate` | 8 | трата запаса в секунду, пока факел горит |
+| `MinTorchFuelVisualScale` | 0.06 | насколько слабым свет остаётся перед тем, как погаснуть |
+
+### Параметры костра (инстанс `BP_Campfire`)
+
+| Параметр | По умолчанию | Назначение |
+| --- | --- | --- |
+| `SafeLightRadius` | 700 | круг, куда ИИ не заходит |
+| `InteractRadius` | 250 | с какого расстояния E заправляет факел |
+| `FuelRefillAmount` | 100 | сколько топлива доливает одно E |
+
+### Параметры призрака (`BP_Enemy`, категории Ghost)
+
+| Параметр | По умолчанию | Назначение |
+| --- | --- | --- |
+| `LightExposureWarmSpeed` | 1.8 | как быстро теплеет в свете факела |
+| `LightExposureCoolSpeed` | 0.9 | как быстро остывает вне света |
+| `MaxHealth` | 100 | здоровье |
+| `ExileDamageRadius` | 400 | в каком радиусе факел наносит урон |
+| `TorchDamagePerSecond` | 35 | урон в секунду вплотную |
+| `DissolveDuration` | 1.6 | сколько секунд длится растворение |
+| `bShowHealthText` | true | строка `HP` над головой |

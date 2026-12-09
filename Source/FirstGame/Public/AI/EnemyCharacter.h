@@ -8,7 +8,6 @@ class UBehaviorTree;
 class UTextRenderComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
-class UNiagaraSystem;
 
 UCLASS()
 class FIRSTGAME_API AEnemyCharacter : public ACharacter
@@ -87,9 +86,6 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ghost|Exile", meta = (ClampMin = "0.1"))
 	float DissolveDuration = 1.6f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ghost|Exile")
-	TObjectPtr<UNiagaraSystem> ExileBurstEffect;
 
 	void SetStateText(const FString& Text);
 
